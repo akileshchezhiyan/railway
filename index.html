@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Laser QR Track Fittings</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<script src="https://unpkg.com/html5-qrcode"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+
+<style>
+/* --- Global Styles --- */
+body {
+  font-family: 'Roboto', sans-serif;
+  margin:0; padding:0;
+  overflow-x:hidden;
+  position:relative;
+  color:#000;
+}
+
+/* Background Video */
+#bg-video {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: -3;
+  transform: translateZ(-1px) scale(2); /* Parallax depth */
+}
+
+/* Dark overlay for readability */
+body::before {
+  content:'';
+  position:fixed;
+  top:0; left:0;
+  width:100%; height:100%;
+  background: rgba(0,0,0,0.6);
+  z-index:-2;
+}
+
+/* Animated rails overlay */
+.rails {
+  position:fixed; top:0; left:0; width:200%; height:100%;
+  background: repeating-linear-gradient(90deg, transparent, transparent 20px, #ffa500 20px, #ffa500 22px);
+  background-size: 50px 100%;
+  z-index:-1;
+  animation: moveRails 5s linear infinite;
+  opacity:0.3;
+}
+@keyframes moveRails {0%{transform:translateX(0);}100%{transform:translateX(-50px);} }
+
+/* Header */
+header {
+  background: linear-gradient(90deg, #0f2c54, #0056b3);
+  color: #fff;
+  padding: 20px;
+  text-align: center;
+  font-size: 2rem;
+  font-weight: bold;
+  border-bottom: 5px solid #ffa500;
+  box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+  letter-spacing: 1px;
+  position: sticky;
+  top:0;
+  z-index:2;
+}
+
+/* Layout */
+.container { max-width: 1200px; margin:auto; padding:20px; position:relative; z-index:1; }
+
+/* Card UI */
+.card {
+  background: rgba(255,255,255,0.95);
+  border-radius: 15px;
+  padding: 25px;
+  margin-bottom: 25px;
+  box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+  border-left: 5px solid #0056b3;
+}
+.card:hover {
+  transform: translateY(-8px);
+  box-shadow: 0 15px 35px rgba(0,0,0,0.3);
+}
+
+/* Inputs & Buttons */
+input, button {
+  padding: 12px;
+  margin: 10px 0;
+  width: 100%;
+  border-radius: 8px;
+  border:1px solid #ccc;
+  font-size:1rem;
+}
+button {
+  background: #ffa500;
+  color:#fff;
+  cursor:pointer;
+  font-weight:bold;
+  border:none;
+  transition: all 0.3s ease;
+}
+button:hover { background:#ff8c00; }
+.return-btn { background:#0056b3 !important; }
+.return-btn:hover { background:#003366 !important; }
+
+/* Scanner */
+#scanner {
+  width:100%;
+  margin-top:20px;
+  border-radius:12px;
+  overflow:hidden;
+  border:2px solid #0056b3;
+  box-shadow: 0 8px 20px rgba(0,0,0,0.15);
+}
+#scan-result {
+  font-weight:bold;
+  color:#ffa500;
+  margin-top:10px;
+  transition: all 0.3s ease;
+}
+#scan-result.new { color:#00ff00; font-size:1.2rem; }
+
+/* Tables */
+table {
+  width:100%;
+  border-collapse:collapse;
+  background: rgba(255,255,255,0.95);
+  border-radius:10px;
+  overflow-x:auto;
+  display:block;
+}
+th, td {
+  padding:10px;
+  text-align:left;
+  border-bottom:1px solid #ddd;
+  white-space:nowrap;
+}
+th {
+  background:#0056b3;
+  color:white;
+  cursor:pointer;
+  position:sticky;
+  top:0;
+}
+
+/* Charts */
+canvas {
+  background:rgba(255,255,255,0.95);
+  border-radius:12px;
+  padding:10px;
+}
+
+/* Page Transitions */
+.page {
+  position:absolute;
+  width:100%;
+  top:0; left:0;
+  display:none;
+  transition: transform 0.4s ease, opacity 0.4s ease;
+}
+.page.active { display:block; transform: translateX(0); opacity:1; }
+.page-left { transform: translateX(-100%); opacity:0; }
+.page-right { transform: translateX(100%); opacity:0; }
+
+/* Responsive */
+@media(max-width:768px){
+  #scanner{height:300px;}
+  table{font-size:0.8rem;}
+}
+</style>
+</head>
+<body>
+
+<!-- Background Video -->
+<video autoplay muted loop id="bg-video">
+  <source src="https://player.vimeo.com/external/375152688.sd.mp4?s=b3f1436b0c57d23268e0e1eec0191e6ef4c4c5d8&profile_id=139&oauth2_token_id=57447761" type="video/mp4">
+  Your browser does not support HTML5 video.
+</video>
+
+<div class="rails"></div>
+<header>Laser QR Track Fittings – AI Inspection System</header>
+<div class="container">
+
+<!-- Login -->
+<div id="login-page" class="page active card">
+  <h2>Employee Login</h2>
+  <input type="email" id="email" placeholder="Email">
+  <input type="password" id="password" placeholder="Password">
+  <button onclick="login()">Login</button>
+  <button onclick="register()">Register</button>
+  <p id="auth-msg"></p>
+</div>
+
+<!-- Dashboard -->
+<div id="dashboard-page" class="page card page-right">
+  <button class="return-btn" onclick="logout()"><i class="fas fa-arrow-left"></i> Logout</button>
+  <div class="card">
+    <h2><i class="fas fa-qrcode"></i> QR Scanner</h2>
+    <div id="scanner"></div>
+    <p id="scan-result"></p>
+    <button onclick="navigateTo('vendor-page')">View Vendor Details</button>
+  </div>
+
+  <div class="card">
+    <h2><i class="fas fa-clipboard-list"></i> Inspection Records</h2>
+    <button onclick="downloadExcel()">⬇ Download Excel</button>
+    <table>
+      <thead>
+        <tr>
+          <th>Employee</th><th>QR Data</th><th>Fitting ID</th><th>Location Zone</th>
+          <th>Installed On</th><th>Installation Time</th><th>Junction Area</th>
+          <th>Vendor</th><th>Inspection Stage</th>
+          <th>Maintenance Last Done</th><th>Maintenance To Be Done</th><th>Replacement Date</th>
+          <th>Maintenance Time</th><th>Timestamp</th>
+        </tr>
+      </thead>
+      <tbody id="records"></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2><i class="fas fa-chart-bar"></i> Analytics Dashboard</h2>
+    <p>Total Scans: <span id="total-scans">0</span></p>
+    <p>AI-Repairs: <span id="ai-repairs">0</span></p>
+    <p>Unique Employees: <span id="unique-employees">0</span></p>
+    <canvas id="scanChart"></canvas>
+  </div>
+</div>
+
+<!-- Vendor Details -->
+<div id="vendor-page" class="page card page-right">
+  <button class="return-btn" onclick="navigateTo('dashboard-page')"><i class="fas fa-arrow-left"></i> Back</button>
+  <h2>Vendor Details</h2>
+  <div id="vendor-info-page"></div>
+</div>
+
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js";
+import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-auth.js";
+import { getFirestore, collection, addDoc, query, orderBy, onSnapshot } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore.js";
+
+// Firebase Config
+const firebaseConfig = { 
+  apiKey:"AIzaSyA_Y5uzKH1_sEGalo1l9smLEDGgAdVZZ_g",
+  authDomain:"laser-qr-track-fittings.firebaseapp.com",
+  projectId:"laser-qr-track-fittings",
+  storageBucket:"laser-qr-track-fittings.appspot.com",
+  messagingSenderId:"1000898585530",
+  appId:"1:1000898585530:web:88366e10fdb2c214103383",
+  measurementId:"G-LXCTBCRTMV"
+};
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+// Pages
+const pages=document.querySelectorAll('.page');
+const authMsg=document.getElementById('auth-msg');
+const recordsTable=document.getElementById('records');
+const scanResult=document.getElementById('scan-result');
+const totalScansEl=document.getElementById('total-scans');
+const aiRepairsEl=document.getElementById('ai-repairs');
+const uniqueEmployeesEl=document.getElementById('unique-employees');
+const scanChartCtx=document.getElementById('scanChart').getContext('2d');
+const vendorInfoPage=document.getElementById('vendor-info-page');
+
+function navigateTo(pageId){
+  pages.forEach(p=>p.classList.remove('active'));
+  pages.forEach(p=>p.classList.add('page-right'));
+  const target=document.getElementById(pageId);
+  target.classList.remove('page-right');
+  target.classList.add('active');
+}
+
+// Validation
+function validateEmail(email){ return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);}
+function validatePassword(p){ return p.length>=6;}
+
+// Register
+window.register=async function(){
+  const email=document.getElementById('email').value;
+  const password=document.getElementById('password').value;
+  if(!validateEmail(email)){authMsg.textContent="❌ Invalid email";return;}
+  if(!validatePassword(password)){authMsg.textContent="❌ Password ≥6 chars";return;}
+  try{ await createUserWithEmailAndPassword(auth,email,password); authMsg.textContent="✅ Registered";}
+  catch(err){authMsg.textContent="❌ "+err.message;}
+}
+
+// Login
+window.login=async function(){
+  const email=document.getElementById('email').value;
+  const password=document.getElementById('password').value;
+  if(!validateEmail(email)){authMsg.textContent="❌ Invalid email";return;}
+  if(!validatePassword(password)){authMsg.textContent="❌ Password ≥6 chars";return;}
+  try{
+    await signInWithEmailAndPassword(auth,email,password);
+    authMsg.textContent="✅ Login successful";
+    navigateTo('dashboard-page');
+    startScanner(email);
+  }catch(err){authMsg.textContent="❌ "+err.message;}
+}
+
+// Logout
+window.logout=async function(){
+  await signOut(auth);
+  navigateTo('login-page');
+}
+
+// AI Repair QR
+function aiRepairQR(rawText){
+  if(!rawText) return "❌ Unreadable QR";
+  let cleaned=rawText.replace(/[^a-zA-Z0-9-]/g,"");
+  return cleaned.length?cleaned:"⚠️ AI-FIXED:"+cleaned;
+}
+
+// Mock Vendor Details
+async function fetchVendorDetails(qrCode){
+  return {
+    vendor:"Rail Supplier Ltd", warranty:"5 years", supplyDate:"2025-06-01", inspectionStage:"Factory",
+    fittingId:"FIT-"+Math.floor(Math.random()*1000), locationZone:"Zone-"+(Math.floor(Math.random()*5)+1),
+    junctionArea:"Junction-"+(Math.floor(Math.random()*10)+1),
+    installedOn:"2025-01-01", installationTime:"10:30 AM",
+    maintenanceLastDone:"2025-06-01", maintenanceToBeDone:"2025-12-01", replacementDate:"2026-01-15", maintenanceTime:"3:45 PM"
+  };
+}
+
+// QR Scanner
+let html5QrCodeInstance;
+function startScanner(userEmail){
+  html5QrCodeInstance=new Html5Qrcode("scanner");
+  html5QrCodeInstance.start({facingMode:"environment"}, {fps:10, qrbox:{width:250,height:250}}, async(decodedText)=>{
+    const repaired=aiRepairQR(decodedText);
+    scanResult.textContent="Scanned: "+repaired;
+    scanResult.classList.add('new');
+    setTimeout(()=>scanResult.classList.remove('new'),1200);
+    const vendor=await fetchVendorDetails(repaired);
+    vendorInfoPage.innerHTML=`<p>Vendor: ${vendor.vendor}<br>Warranty: ${vendor.warranty}<br>Supply Date: ${vendor.supplyDate}<br>Stage: ${vendor.inspectionStage}</p>`;
+    await addDoc(collection(db,"inspections"),{
+      employee:userEmail, qrData:repaired, timestamp:new Date().toISOString(),
+      ...vendor
+    });
+  });
+}
+
+// Real-time Firestore Updates
+let scanChart;
+onAuthStateChanged(auth,(user)=>{
+  if(user){
+    const q=query(collection(db,"inspections"),orderBy("timestamp","desc"));
+    onSnapshot(q,(snapshot)=>{
+      recordsTable.innerHTML="";
+      let employeesSet=new Set(), aiRepairCount=0;
+      let chartData={labels:[], repaired:[], normal:[]};
+      snapshot.forEach(doc=>{
+        const d=doc.data(); employeesSet.add(d.employee);
+        if(d.qrData.includes('AI-FIXED')) aiRepairCount++;
+        const color=d.qrData.includes('AI-FIXED')?"orange":"green";
+        recordsTable.innerHTML+=`
+          <tr>
+            <td>${d.employee}</td><td style="color:${color}">${d.qrData}</td>
+            <td>${d.fittingId||""}</td><td>${d.locationZone||""}</td>
+            <td>${d.installedOn||""}</td><td>${d.installationTime||""}</td>
+            <td>${d.junctionArea||""}</td><td>${d.vendor||""}</td>
+            <td>${d.inspectionStage||""}</td>
+            <td>${d.maintenanceLastDone||""}</td><td>${d.maintenanceToBeDone||""}</td>
+            <td>${d.replacementDate||""}</td><td>${d.maintenanceTime||""}</td>
+            <td>${new Date(d.timestamp).toLocaleString()}</td>
+          </tr>`;
+        const date=new Date(d.timestamp).toLocaleDateString();
+        const idx=chartData.labels.indexOf(date);
+        if(idx===-1){
+          chartData.labels.push(date);
+          chartData.repaired.push(d.qrData.includes('AI-FIXED')?1:0);
+          chartData.normal.push(d.qrData.includes('AI-FIXED')?0:1);
+        } else {
+          chartData.repaired[idx]+=(d.qrData.includes('AI-FIXED')?1:0);
+          chartData.normal[idx]+=(d.qrData.includes('AI-FIXED')?0:1);
+        }
+      });
+      totalScansEl.textContent=snapshot.size;
+      aiRepairsEl.textContent=aiRepairCount;
+      uniqueEmployeesEl.textContent=employeesSet.size;
+      if(scanChart) scanChart.destroy();
+      scanChart=new Chart(scanChartCtx,{type:'bar',data:{labels:chartData.labels,datasets:[
+        {label:'Normal Scans',data:chartData.normal,backgroundColor:'#007bff'},
+        {label:'AI-Repaired',data:chartData.repaired,backgroundColor:'orange'}
+      ]},options:{responsive:true,plugins:{legend:{position:'top'}}}});
+    });
+  } else navigateTo('login-page');
+});
+
+// Excel Export
+window.downloadExcel=function(){
+  let wb=XLSX.utils.book_new();
+  let table=document.querySelector("table");
+  let ws=XLSX.utils.table_to_sheet(table);
+  XLSX.utils.book_append_sheet(wb,ws,"Inspections");
+  XLSX.writeFile(wb,"Inspection_Records.xlsx");
+}
+</script>
+</body>
+</html>
